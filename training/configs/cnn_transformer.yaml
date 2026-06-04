@@ -1,0 +1,107 @@
+# ============================================================
+# training/configs/cnn_transformer.yaml
+# ============================================================
+# Πείραμα 3: CNN + Transformer (Θέμα 2 — Transformer)
+#
+# Αρχιτεκτονική: CNNEncoder (medium) + TransformerMemory + Actor-Critic
+#
+# Γιατί Transformer για Maze Crawler;
+#   Το LSTM επεξεργάζεται το παρελθόν ΣΕΙΡΙΑΚΑ — κάθε step
+#   περνά μέσα από το ίδιο bottleneck (hidden vector 256).
+#   Ο Transformer χρησιμοποιεί Attention: μπορεί να "κοιτάξει"
+#   ΑΠΕΥΘΕΙΑΣ οποιοδήποτε προηγούμενο step, χωρίς να διαβεί
+#   από ενδιάμεσα states.
+#
+#   Παράδειγμα: "30 steps πριν είδα crystal στα βόρεια-ανατολικά"
+#   → LSTM: αυτή η πληροφορία έχει ίσως "fade out" από το hidden state
+#   → Transformer: Attention μπορεί να ανακτήσει αυτό το step άμεσα
+#
+#   TransformerMemory config:
+#     num_heads=4, num_layers=2, ffn_dim=512
+#     Causal mask: ο agent δεν βλέπει μελλοντικά steps
+#     Positional encoding: sinusoidal (σταθερό, όχι learned)
+#
+# Params: ~2.18M (CNN: 953K + Transformer: 1.05M + heads: ~170K)
+# GPU:    Nefeli A100/H100 (πιο βαρύ από LSTM)
+# ============================================================
+
+# ── Ταυτότητα πειράματος ────────────────────────────────────
+run_name: "exp_cnn_transformer"
+save_dir: "results"
+
+# ── Αρχιτεκτονική ───────────────────────────────────────────
+encoder_size: "medium"      # CNNEncoder medium: 953K params
+memory_type:  "transformer" # TransformerMemory: 1.05M params
+feature_dim:  256            # CNN output dim (= Transformer d_model)
+hidden_dim:   256            # Transformer output dim
+
+# ── Training Duration ────────────────────────────────────────
+# 1M steps: ίδιο με LSTM για fair comparison.
+# Ο Transformer είναι πιο αργός ανά step (quadratic attention)
+# αλλά η ποιότητα του attention θεωρητικά αντισταθμίζει.
+total_timesteps: 1_000_000
+
+# ── Rollout Buffer ───────────────────────────────────────────
+# n_steps=512: ίδιο με LSTM.
+# Προσοχή: TransformerMemory στο train.py επεξεργάζεται
+# όλο το rollout ως sequence κατά το training.
+# Μεγαλύτερο n_steps = μεγαλύτερη sequence = περισσότερο GPU memory.
+# Αν η GPU δεν αντέχει, μείωσε σε 256.
+n_steps: 512
+
+# ── PPO Hyperparameters ──────────────────────────────────────
+# n_epochs=2: ίδιο με LSTM — μείωση gradient steps ανά buffer για σταθερότητα.
+n_epochs: 2
+
+# batch_size=32: δεν χρησιμοποιείται για recurrent PPO (ο buffer μοιράζεται ανά episode).
+batch_size: 32
+
+clip_epsilon: 0.2
+
+gamma: 0.99
+
+gae_lambda: 0.95
+
+value_coef: 0.5
+
+# entropy scheduling: ίδιο με CNN-only για fair comparison.
+entropy_coef_start: 0.03
+entropy_coef_end:   0.005
+
+max_grad_norm: 0.5
+
+# ── Optimizer ────────────────────────────────────────────────
+# Χαμηλότερο lr για Transformer.
+# Οι Transformers είναι ευαίσθητοι στο learning rate —
+# συνίσταται lr warmup (εδώ χρησιμοποιούμε LinearLR scheduler
+# που ξεκινά από lr και μειώνεται, χωρίς warmup για απλότητα).
+# Αν θέλεις warmup, μπορείς να προσθέσεις στο train.py.
+lr: 2.0e-4
+
+# ── Checkpoint ───────────────────────────────────────────────
+save_every: 50_000
+
+# ── Reproducibility ──────────────────────────────────────────
+seed: 42
+
+# ── Reward Shaping ───────────────────────────────────────────
+# Ίδιο με CNN-only/LSTM για fair comparison.
+reward:
+  survival_bonus:    0.005
+  energy_coef:       0.0001
+  north_bonus:       0.05
+  jump_north_bonus:  0.20
+  danger_penalty:    0.05
+  win_reward:        10.0
+  lose_penalty:      -2.0
+  wall_removal_bonus: 0.03
+
+# ── Curriculum Learning ───────────────────────────────────────
+# v3: ίδιο με CNN-only — αφαίρεση "random".
+curriculum:
+  - opponent: "idle"
+    until_winrate: 0.70
+  - opponent: "heuristic_v2"
+    until_winrate: 0.55
+  - opponent: "heuristic_v1"
+    until_winrate: 1.1

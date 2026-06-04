@@ -1,0 +1,108 @@
+# ============================================================
+# training/configs/cnn_lstm.yaml
+# ============================================================
+# Πείραμα 2: CNN + LSTM (Θέμα 2 — RNN)
+#
+# Αρχιτεκτονική: CNNEncoder (medium) + LSTMMemory + Actor-Critic
+#
+# Γιατί LSTM για Maze Crawler;
+#   Fog of War: ο agent βλέπει μόνο ένα 20x20 παράθυρο.
+#   Τα crystals και enemies εκτός οπτικού πεδίου ξεχάστηκαν.
+#   Το LSTM μπορεί να θυμάται: "εκεί πάνω είδα crystal" ή
+#   "ο εχθρός πήγαινε ανατολικά" — πληροφορία που δεν είναι
+#   πια ορατή αλλά χρησιμεύει για τη στρατηγική.
+#
+#   LSTM hidden state: (h, c) vectors of size 256
+#   Ο agent διατηρεί hidden state ΜΕΣΑ στο episode.
+#   Σε κάθε step: hidden_new = LSTM(CNN_features, hidden_prev)
+#
+# Params: ~1.65M (CNN: 953K + LSTM: 526K + heads: ~170K)
+# GPU:    Nefeli A100 (40GB)
+# ============================================================
+
+# ── Ταυτότητα πειράματος ────────────────────────────────────
+run_name: "exp_cnn_lstm"
+save_dir: "results"
+
+# ── Αρχιτεκτονική ───────────────────────────────────────────
+encoder_size: "medium"      # CNNEncoder medium: 953K params
+memory_type:  "lstm"        # LSTMMemory: 526K params
+feature_dim:  256            # CNN output dim (= LSTM input dim)
+hidden_dim:   256            # LSTM hidden state dim (Actor-Critic input)
+
+# ── Training Duration ────────────────────────────────────────
+# 1M steps: περισσότερο από CNN-only γιατί το LSTM χρειάζεται
+# χρόνο να μάθει ΤΙ να θυμάται (και όχι μόνο πώς να κινείται).
+# Η πολυπλοκότητα των gates (forget/input/output) χρειάζεται
+# περισσότερες εμπειρίες για να calibrate-αρθεί.
+total_timesteps: 1_000_000
+
+# ── Rollout Buffer ───────────────────────────────────────────
+# n_steps=512: μεγαλύτερο buffer για LSTM γιατί:
+#   1. Κάθε step έχει hidden state context από τα προηγούμενα.
+#   2. Μεγαλύτερο rollout → καλύτερη GAE εκτίμηση με temporal dependency.
+# Προσοχή: στο PPO update, το hidden state ΕΠΑΝΑΡΧΙΚΟΠΟΙΕΙΤΑΙ
+# σε zeros για κάθε minibatch (simplified BPTT). Αυτό είναι
+# γνωστή απλοποίηση — πλήρης BPTT θα ήταν πολύ πιο σύνθετο.
+n_steps: 512
+
+# ── PPO Hyperparameters ──────────────────────────────────────
+# n_epochs=2 (μειώθηκε από 4): για recurrent PPO, κάθε episode = 1 gradient step.
+# Με n_steps=512 και avg_ep_len≈26 → ~20 episodes/buffer × 4 epochs = 80 steps.
+# Για CNN-only: n_steps=256, batch=64 → 4 minibatches × 4 epochs = 16 steps.
+# Μείωση σε 2 epochs: ~40 gradient steps → πιο σταθερή εκπαίδευση.
+n_epochs: 2
+
+# batch_size: δεν χρησιμοποιείται για recurrent PPO (ο buffer μοιράζεται ανά episode).
+batch_size: 64
+
+# clip_epsilon: ίδιο με baseline για fair comparison.
+clip_epsilon: 0.2
+
+gamma: 0.99
+
+# gae_lambda=0.95: ίδιο. Με LSTM ο agent "εσωτερικά" έχει
+# μεγαλύτερο effective horizon λόγω hidden state.
+gae_lambda: 0.95
+
+value_coef: 0.5
+
+# entropy scheduling: ίδιο με CNN-only για fair comparison.
+entropy_coef_start: 0.03
+entropy_coef_end:   0.005
+
+max_grad_norm: 0.5
+
+# ── Optimizer ────────────────────────────────────────────────
+# Ελαφρώς χαμηλότερο lr από CNN-only.
+# Το LSTM έχει recurrent connections — μεγάλα gradient steps
+# μπορούν να αποσταθεροποιήσουν τo hidden state.
+lr: 2.5e-4
+
+# ── Checkpoint ───────────────────────────────────────────────
+save_every: 50_000
+
+# ── Reproducibility ──────────────────────────────────────────
+seed: 42
+
+# ── Reward Shaping ───────────────────────────────────────────
+# Ίδιο με CNN-only για fair comparison.
+reward:
+  survival_bonus:    0.005
+  energy_coef:       0.0001
+  north_bonus:       0.05
+  jump_north_bonus:  0.20
+  danger_penalty:    0.05
+  win_reward:        10.0
+  lose_penalty:      -2.0
+  wall_removal_bonus: 0.03
+
+# ── Curriculum Learning ───────────────────────────────────────
+# v3: ίδιο με CNN-only — αφαίρεση "random".
+curriculum:
+  - opponent: "idle"
+    until_winrate: 0.70
+  - opponent: "heuristic_v2"
+    until_winrate: 0.55
+  - opponent: "heuristic_v1"
+    until_winrate: 1.1

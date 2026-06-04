@@ -1,0 +1,62 @@
+# ============================================================
+# cnn_only_v5c.yaml — BC Warmstart + PPO Fine-tune
+# ============================================================
+# Υπόθεση: ξεκινάμε από το BC checkpoint (που έχει ήδη μάθει
+# navigation, scouts, workers από τον BFS teacher) και κάνουμε
+# PPO fine-tuning με πλούσιο reward.
+#
+# Πλεονέκτημα: ο agent ΔΕΝ ξεκινά από μηδέν — έχει ήδη
+# μάθει βασική στρατηγική. Το PPO τον βελτιώνει παραπέρα.
+#
+# Αυτό είναι η τεχνική του AlphaGo (IL warmup → RL fine-tune).
+# ============================================================
+
+run_name: "exp_cnn_v5c_bc_finetune"
+save_dir: "results"
+
+encoder_size: "medium"
+memory_type:  "none"
+feature_dim:  256
+hidden_dim:   256
+
+# Φόρτωση BC checkpoint για warmstart
+pretrain_checkpoint: "results/bc_cnn_h1_slim.pt"
+
+total_timesteps: 1_500_000   # λιγότερα — ξεκινά από καλό σημείο
+
+n_steps:    256
+n_epochs:   4
+batch_size: 64
+
+clip_epsilon: 0.15   # πιο conservative — έχουμε ήδη καλή policy
+gamma:        0.99
+gae_lambda:   0.95
+value_coef:   0.5
+
+entropy_coef_start: 0.02    # χαμηλότερο start — ήδη έχουμε δομή
+entropy_coef_end:   0.005
+
+max_grad_norm: 0.5
+lr:            1.0e-4   # χαμηλότερο lr — fine-tuning, όχι training from scratch
+save_every:    50_000
+seed:          48
+
+reward:
+  survival_bonus:    0.005
+  north_bonus:       0.05
+  jump_north_bonus:  0.20
+  danger_penalty:    0.05
+  win_reward:        10.0
+  lose_penalty:      -2.0
+  energy_coef:       0.003
+  wall_removal_bonus: 0.05
+  scout_build_bonus: 0.5
+  worker_build_bonus: 0.3
+
+curriculum:
+  - opponent: "idle"
+    until_winrate: 0.70
+  - opponent: "heuristic_v2"
+    until_winrate: 0.55
+  - opponent: "heuristic_v1"
+    until_winrate: 1.1

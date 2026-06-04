@@ -1,0 +1,30 @@
+# ============================================================
+# Maze Crawler — Deep Learning Project
+# ΠΜΣ ΤΝ ΑΠΘ — Εργασία Βαθιάς Μάθησης
+# ============================================================
+
+# Simulation environment (Kaggle competition)
+kaggle-environments==1.29.1
+
+# Deep Learning
+torch>=2.3.0
+torchvision>=0.18.0
+
+# Scientific computing
+numpy>=1.26.0
+scipy>=1.13.0
+
+# Visualization & notebooks
+matplotlib>=3.9.0
+seaborn>=0.13.0
+jupyter>=1.0.0
+ipykernel>=6.29.0
+ipywidgets>=8.1.0
+
+# Experiment tracking
+tensorboard>=2.17.0
+
+# Utilities
+pyyaml>=6.0.1       # για YAML config files
+tqdm>=4.66.0        # progress bars
+pandas>=2.2.0       # για αποτελέσματα/συγκρίσεις

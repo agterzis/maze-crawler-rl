@@ -1,0 +1,26 @@
+# Virtual environment
+venv/
+*.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Demonstration data (πολύ μεγάλα — ~2GB)
+data/
+*.pkl
+
+# Intermediate training checkpoints (με optimizer state, 12MB το καθένα)
+results/exp_*/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+
+# Build artifacts
+kaggle_submission/build/
+kaggle_submission/*.tar.gz

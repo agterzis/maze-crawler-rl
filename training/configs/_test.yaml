@@ -1,0 +1,35 @@
+run_name: "test_curriculum"
+save_dir: "/tmp/maze_test"
+encoder_size: "medium"
+memory_type: "none"
+feature_dim: 256
+hidden_dim: 256
+total_timesteps: 3000
+n_steps: 64
+n_epochs: 2
+batch_size: 16
+clip_epsilon: 0.2
+gamma: 0.99
+gae_lambda: 0.95
+value_coef: 0.5
+entropy_coef: 0.01
+max_grad_norm: 0.5
+lr: 3.0e-4
+save_every: 999999
+seed: 42
+reward:
+  survival_bonus:    0.005
+  energy_coef:       0.0001
+  north_bonus:       0.02
+  jump_north_bonus:  0.10
+  danger_penalty:    0.05
+  win_reward:        5.0
+  lose_penalty:      -2.0
+  wall_removal_bonus: 0.03
+curriculum:
+  - opponent: "idle"
+    until_winrate: 0.70
+  - opponent: "heuristic_v2"
+    until_winrate: 0.55
+  - opponent: "heuristic_v1"
+    until_winrate: 1.1
